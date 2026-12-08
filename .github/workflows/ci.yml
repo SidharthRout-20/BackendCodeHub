@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  py-core:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: py-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: py-core/pyproject.toml
+      - run: pip install . ruff==0.17.4
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: python -c "import appcore.ai, appcore.db, appcore.docstore, appcore.llm, appcore.security, appcore.settings"
+
+  web-core:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web-core/package-lock.json
+      - run: npm ci
+      - run: npm run lint
