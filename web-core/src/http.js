@@ -8,22 +8,32 @@ import { createSSEParser } from './sse'
 export class ApiError extends Error {
   status
   errors
+  retryAfter // seconds until it's worth trying again (a limit or a quota), when the server said so
+  kind // why it was refused, when the server said so (e.g. "daily_limit")
 
-  constructor(message, status, errors = []) {
+  constructor(message, status, errors = [], { retryAfter = null, kind = null } = {}) {
     super(message)
     this.status = status
     this.errors = errors
+    this.retryAfter = retryAfter
+    this.kind = kind
   }
+}
+
+/** Seconds from a detail's retry_after, else the Retry-After header (seconds form only), else null. */
+function retryAfterOf(detail, res) {
+  const n = Number(detail?.retry_after ?? res.headers?.get?.('retry-after'))
+  return Number.isFinite(n) && n > 0 ? n : null
 }
 
 /** The best error to show for a failed response. */
 export async function failure(res) {
   const body = await res.json().catch(() => null)
   const d = body?.detail
-  if (typeof d === 'string') return new ApiError(d, res.status)
+  if (typeof d === 'string') return new ApiError(d, res.status, [], { retryAfter: retryAfterOf(null, res) })
   if (d && typeof d === 'object' && 'message' in d) {
     const o = d
-    return new ApiError(o.message, res.status, o.errors ?? [])
+    return new ApiError(o.message, res.status, o.errors ?? [], { retryAfter: retryAfterOf(o, res), kind: o.kind ?? null })
   }
   if (Array.isArray(d)) {
     const first = d[0]
