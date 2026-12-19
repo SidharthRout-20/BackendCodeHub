@@ -135,12 +135,26 @@ def report_call(record: dict[str, Any]) -> None:
 
 
 def call_record(d: RoutingDecision) -> dict[str, Any]:
-    """One model call, as the call log keeps it: metadata only."""
+    """One model call, as the call log keeps it: metadata only (never the prompt or the answer).
+
+    `routing` explains the choice, so a log can show *why* a model served the call, not only which one: what the
+    request was classified as and why, every eligible model's score, every model ruled out and the hard filter that
+    ruled it out, and each attempt (with the provider's error when one failed). Sinks that keep a fixed set of fields
+    simply ignore it."""
+    cls = d.classification
     return {
         "at": d.at, "product": d.product, "feature": d.feature, "model": d.final_model or d.selected,
         "outcome": d.outcome, "error": d.error, "fallback": d.fallback, "attempts": len(d.attempts),
         "latency_ms": d.latency_ms, "input_tokens": d.input_tokens, "output_tokens": d.output_tokens,
-        "estimated": d.usage_estimated, "complexity": d.classification.get("complexity"),
+        "estimated": d.usage_estimated, "complexity": cls.get("complexity"),
+        "decision_id": d.id, "task": cls.get("task"),
+        "routing": {
+            "selected": d.selected, "reason": d.reason,
+            "classification": {k: cls.get(k) for k in ("category", "complexity", "modality", "structured",
+                                                       "est_input_tokens", "priority", "task_known", "reasons")},
+            "candidates": d.candidates[:8], "rejected": dict(d.rejected), "attempts": list(d.attempts),
+            "rate_limit": d.rate_limit,
+        },
     }  # fmt: skip
 
 
